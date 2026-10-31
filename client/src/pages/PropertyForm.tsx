@@ -1,14 +1,23 @@
 import { useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { addProperty, addUnit } from '../api/property.api';
+import {
+  saveProperty,
+  saveUnit,
+  type Unit,
+  type Building,
+} from '../api/property.api';
 import { message } from '../api/axios';
 export default function PropertyForm({
   owner,
   propertyId,
+  property,
+  existing,
 }: {
   owner: number;
   propertyId?: number;
+  property?: Building;
+  existing?: Unit;
 }) {
   const [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
@@ -25,16 +34,24 @@ export default function PropertyForm({
     try {
       let url: string;
       if (propertyId) {
-        const unit = await addUnit(propertyId, {
-          label: text('label'),
-          floor: Number(text('floor')),
-          tenant: text('tenant'),
-          rent: Math.round(Number(text('rent')) * 100),
-        });
+        const unit = await saveUnit(
+          propertyId,
+          {
+            label: text('label'),
+            floor: Number(text('floor')),
+            tenant: text('tenant'),
+            rent: Math.round(Number(text('rent')) * 100),
+          },
+          existing?.id,
+        );
         url = '/properties/' + propertyId + '/units/' + unit.id;
       } else {
-        const property = await addProperty(text('name'), text('address'));
-        url = '/properties/' + property.id;
+        const saved = await saveProperty(
+          text('name'),
+          text('address'),
+          property?.id,
+        );
+        url = '/properties/' + saved.id;
       }
       await cache.invalidateQueries({ queryKey: ['properties', owner] });
       form.reset();
@@ -48,22 +65,43 @@ export default function PropertyForm({
   }
   return (
     <details className="add-form">
-      <summary>{propertyId ? 'Add unit' : 'Add property'}</summary>
+      <summary>
+        {existing
+          ? 'Edit unit'
+          : property
+            ? 'Edit property'
+            : propertyId
+              ? 'Add unit'
+              : 'Add property'}
+      </summary>
       <form onSubmit={submit}>
         {propertyId ? (
           <>
             <label>
               Unit number
-              <input name="label" required maxLength={30} />
+              <input
+                name="label"
+                defaultValue={existing?.label}
+                required
+                maxLength={30}
+              />
             </label>
             <label>
               Floor
-              <input name="floor" type="number" required min="-200" max="200" />
+              <input
+                name="floor"
+                defaultValue={existing?.floor}
+                type="number"
+                required
+                min="-200"
+                max="200"
+              />
             </label>
             <label>
               Monthly rent (USD)
               <input
                 name="rent"
+                defaultValue={existing ? existing.rent / 100 : undefined}
                 type="number"
                 required
                 min="0"
@@ -73,18 +111,32 @@ export default function PropertyForm({
             </label>
             <label>
               Tenant name (leave blank for vacant)
-              <input name="tenant" maxLength={100} />
+              <input
+                name="tenant"
+                defaultValue={existing?.tenant}
+                maxLength={100}
+              />
             </label>
           </>
         ) : (
           <>
             <label>
               Property name
-              <input name="name" required maxLength={100} />
+              <input
+                name="name"
+                defaultValue={property?.name}
+                required
+                maxLength={100}
+              />
             </label>
             <label>
               Street address
-              <input name="address" required maxLength={200} />
+              <input
+                name="address"
+                defaultValue={property?.address}
+                required
+                maxLength={200}
+              />
             </label>
           </>
         )}

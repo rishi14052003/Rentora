@@ -122,6 +122,13 @@ function Portfolio({ owner }: { owner: number }) {
                   propertyId={building.id}
                 />
               )}
+              {owner > 0 && (
+                <PropertyForm
+                  key={building.name + building.address}
+                  owner={owner}
+                  property={building}
+                />
+              )}
               <h3>Unit directory</h3>
               {!floors.size && <p>No units yet. Add the first unit above.</p>}
               {[...floors].reverse().map(([floor, units]) => (
@@ -165,6 +172,14 @@ function Portfolio({ owner }: { owner: number }) {
                           <dd>{selected.floor}</dd>
                         </div>
                       </dl>
+                      {owner > 0 && (
+                        <PropertyForm
+                          key={JSON.stringify(selected)}
+                          owner={owner}
+                          propertyId={building.id}
+                          existing={selected}
+                        />
+                      )}
                     </>
                   ) : (
                     <p>Unit not found in this property.</p>

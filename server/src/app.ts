@@ -74,12 +74,10 @@ app.post('/api/register', attempts, async (req, res) => {
     email.length > 254 ||
     !passwordOK(password)
   ) {
-    res
-      .status(400)
-      .json({
-        error:
-          'Enter a valid email and a password of at least 10 characters (72 bytes maximum).',
-      });
+    res.status(400).json({
+      error:
+        'Enter a valid email and a password of at least 10 characters (72 bytes maximum).',
+    });
     return;
   }
   const recovery = token(),
@@ -183,7 +181,7 @@ app.get('/api/properties/:id', (req, res) => {
       .all(p.id),
   });
 });
-app.post('/api/properties', (req, res) => {
+app.post(['/api/properties', '/api/properties/:id'], (req, res) => {
   const user = current(req);
   if (!user) {
     res.status(401).json({ error: 'Sign in to add a property.' });
@@ -195,56 +193,93 @@ app.post('/api/properties', (req, res) => {
     res.status(400).json({ error: 'Enter a property name and address.' });
     return;
   }
+  if (req.params.id) {
+    const saved = db
+      .prepare(
+        'UPDATE properties SET name=?,address=? WHERE id=? AND owner_id=?',
+      )
+      .run(name, address, String(req.params.id), user.id);
+    if (!saved.changes) {
+      res.status(404).json({ error: 'Property not found.' });
+      return;
+    }
+    res.json({ id: Number(req.params.id) });
+    return;
+  }
   const saved = db
     .prepare('INSERT INTO properties(owner_id,name,address) VALUES (?,?,?)')
     .run(user.id, name, address);
   res.status(201).json({ id: Number(saved.lastInsertRowid) });
 });
-app.post('/api/properties/:id/units', (req, res) => {
-  const user = current(req);
-  if (!user) {
-    res.status(401).json({ error: 'Sign in to add a unit.' });
-    return;
-  }
-  const property = db
-    .prepare('SELECT id FROM properties WHERE id=? AND owner_id=?')
-    .get(req.params.id, user.id);
-  if (!property) {
-    res.status(404).json({ error: 'Property not found.' });
-    return;
-  }
-  const label = str(req.body?.label),
-    tenant = str(req.body?.tenant),
-    floor = req.body?.floor,
-    rent = req.body?.rent;
-  if (
-    !label ||
-    label.length > 30 ||
-    tenant.length > 100 ||
-    !Number.isSafeInteger(floor) ||
-    Math.abs(floor) > 200 ||
-    !Number.isSafeInteger(rent) ||
-    rent < 0 ||
-    rent > 1000000000
-  ) {
-    res
-      .status(400)
-      .json({ error: 'Check the unit number, floor and monthly rent.' });
-    return;
-  }
-  const saved = db
-    .prepare(
-      'INSERT INTO units(property_id,label,floor,tenant,rent) VALUES (?,?,?,?,?) ON CONFLICT(property_id,label) DO NOTHING',
-    )
-    .run(property.id, label, floor, tenant, rent);
-  if (!saved.changes) {
-    res
-      .status(409)
-      .json({ error: 'This unit already exists in the property.' });
-    return;
-  }
-  res.status(201).json({ id: Number(saved.lastInsertRowid) });
-});
+app.post(
+  ['/api/properties/:id/units', '/api/properties/:id/units/:unitId'],
+  (req, res) => {
+    const user = current(req);
+    if (!user) {
+      res.status(401).json({ error: 'Sign in to add a unit.' });
+      return;
+    }
+    const property = db
+      .prepare('SELECT id FROM properties WHERE id=? AND owner_id=?')
+      .get(String(req.params.id), user.id);
+    if (!property) {
+      res.status(404).json({ error: 'Property not found.' });
+      return;
+    }
+    const label = str(req.body?.label),
+      tenant = str(req.body?.tenant),
+      floor = req.body?.floor,
+      rent = req.body?.rent;
+    if (
+      !label ||
+      label.length > 30 ||
+      tenant.length > 100 ||
+      !Number.isSafeInteger(floor) ||
+      Math.abs(floor) > 200 ||
+      !Number.isSafeInteger(rent) ||
+      rent < 0 ||
+      rent > 1000000000
+    ) {
+      res
+        .status(400)
+        .json({ error: 'Check the unit number, floor and monthly rent.' });
+      return;
+    }
+    if (req.params.unitId) {
+      const id = Number(req.params.unitId);
+      const existing = db
+        .prepare('SELECT id FROM units WHERE id=? AND property_id=?')
+        .get(id, property.id);
+      if (!existing) {
+        res.status(404).json({ error: 'Unit not found.' });
+        return;
+      }
+      const result = db
+        .prepare(
+          'UPDATE OR IGNORE units SET label=?,floor=?,tenant=?,rent=? WHERE id=?',
+        )
+        .run(label, floor, tenant, rent, id);
+      if (!result.changes) {
+        res.status(409).json({ error: 'Unit number already in use.' });
+        return;
+      }
+      res.json({ id });
+      return;
+    }
+    const saved = db
+      .prepare(
+        'INSERT INTO units(property_id,label,floor,tenant,rent) VALUES (?,?,?,?,?) ON CONFLICT(property_id,label) DO NOTHING',
+      )
+      .run(property.id, label, floor, tenant, rent);
+    if (!saved.changes) {
+      res
+        .status(409)
+        .json({ error: 'This unit already exists in the property.' });
+      return;
+    }
+    res.status(201).json({ id: Number(saved.lastInsertRowid) });
+  },
+);
 app.use('/api', (_req, res) => {
   res.status(404).json({ error: 'Endpoint not found.' });
 });
@@ -257,11 +292,9 @@ app.use(
   ) => {
     const status = error.status ?? 500;
     if (status >= 500) console.error(error.message);
-    res
-      .status(status)
-      .json({
-        error:
-          status < 500 ? 'Invalid request.' : 'Unable to complete the request.',
-      });
+    res.status(status).json({
+      error:
+        status < 500 ? 'Invalid request.' : 'Unable to complete the request.',
+    });
   },
 );

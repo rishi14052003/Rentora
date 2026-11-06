@@ -1,4 +1,10 @@
-import { Link, useParams } from 'react-router-dom';
+import { useEffect, useRef } from 'react';
+import {
+  Link,
+  useParams,
+  useSearchParams,
+  useNavigate,
+} from 'react-router-dom';
 import { ArrowUpRight, Building2, MapPin } from 'lucide-react';
 import { useSession } from '../store/authStore';
 import { useBuilding, useProperties } from '../store/propertyStore';
@@ -25,8 +31,52 @@ function LoadError({ retry, error }: { retry: () => void; error: unknown }) {
     </div>
   );
 }
+function UnitPanel({
+  children,
+  onClose,
+  unitId,
+}: {
+  children: React.ReactNode;
+  onClose: () => void;
+  unitId: string;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const panel = dialog.current!;
+    const media = window.matchMedia('(max-width:720px)');
+    function display() {
+      panel.close();
+      if (media.matches) panel.showModal();
+      else panel.show();
+    }
+    display();
+    media.addEventListener('change', display);
+    return () => {
+      media.removeEventListener('change', display);
+      panel.close();
+    };
+  }, [unitId]);
+  return (
+    <dialog
+      ref={dialog}
+      className="unit-detail"
+      aria-label="Unit details"
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+    >
+      <button onClick={onClose}>Close details</button>
+      {children}
+    </dialog>
+  );
+}
 function Portfolio({ owner }: { owner: number }) {
   const { propertyId, unitId } = useParams();
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const filter = params.get('status') || 'all';
+  const search = params.toString() ? '?' + params.toString() : '';
   const list = useProperties(owner);
   const selectedId = propertyId
     ? Number(propertyId)
@@ -41,6 +91,11 @@ function Portfolio({ owner }: { owner: number }) {
     occupied = properties.reduce((n, p) => n + p.occupied, 0);
   const floors = new Map<number, Unit[]>();
   for (const unit of building?.units ?? []) {
+    if (
+      (filter === 'vacant' && unit.tenant) ||
+      (filter === 'occupied' && !unit.tenant)
+    )
+      continue;
     const floor = floors.get(unit.floor) ?? [];
     floor.push(unit);
     floors.set(unit.floor, floor);
@@ -60,17 +115,46 @@ function Portfolio({ owner }: { owner: number }) {
         )}
       </div>
       <div className="metrics">
-        {[
-          ['Properties', properties.length],
-          ['Total units', total],
-          ['Occupied', occupied],
-          ['Vacant', total - occupied],
-        ].map(([label, value]) => (
-          <div key={label}>
-            <span>{label}</span>
-            <strong>{value}</strong>
-          </div>
-        ))}
+        {(['Properties', 'Total units', 'Occupied', 'Vacant'] as const).map(
+          (label, index) => {
+            const status =
+              index === 3 ? 'vacant' : index === 2 ? 'occupied' : 'all';
+            const value = [
+              properties.length,
+              total,
+              occupied,
+              total - occupied,
+            ][index];
+            const target =
+              status === 'all'
+                ? selectedId
+                : (properties.find(
+                    (p) =>
+                      p.id === selectedId &&
+                      (status === 'vacant'
+                        ? p.units > p.occupied
+                        : p.occupied > 0),
+                  )?.id ??
+                  properties.find((p) =>
+                    status === 'vacant' ? p.units > p.occupied : p.occupied > 0,
+                  )?.id);
+            return (
+              <button
+                key={label}
+                aria-pressed={status === filter}
+                onClick={() =>
+                  navigate(
+                    (target ? '/properties/' + target : '/') +
+                      (status === 'all' ? '' : '?status=' + status),
+                  )
+                }
+              >
+                <span>{label}</span>
+                <strong>{value}</strong>
+              </button>
+            );
+          },
+        )}
       </div>
       <div className="workspace">
         <aside className="panel">
@@ -80,7 +164,7 @@ function Portfolio({ owner }: { owner: number }) {
               className={'property ' + (p.id === selectedId ? 'active' : '')}
               aria-current={p.id === selectedId ? 'page' : undefined}
               key={p.id}
-              to={'/properties/' + p.id}
+              to={'/properties/' + p.id + search}
             >
               <Building2 size={20} />
               <span>
@@ -129,64 +213,91 @@ function Portfolio({ owner }: { owner: number }) {
                   property={building}
                 />
               )}
-              <h3>Unit directory</h3>
-              {!floors.size && <p>No units yet. Add the first unit above.</p>}
-              {[...floors].reverse().map(([floor, units]) => (
-                <div className="floor" key={floor}>
-                  <h4>Floor {floor}</h4>
-                  <div className="units">
-                    {units.map((u) => (
-                      <Link
-                        key={u.id}
-                        className={
-                          'unit ' + (u.id === selected?.id ? 'selected' : '')
-                        }
-                        aria-current={
-                          u.id === selected?.id ? 'true' : undefined
-                        }
-                        to={'/properties/' + building.id + '/units/' + u.id}
-                      >
-                        <strong>Unit {u.label}</strong>
-                        <Status tenant={u.tenant} />
-                      </Link>
-                    ))}
-                  </div>
-                </div>
-              ))}
-              {unitId && (
-                <section className="unit-detail" aria-live="polite">
-                  {selected ? (
-                    <>
-                      <h3>Unit {selected.label} details</h3>
-                      <dl>
-                        <div>
-                          <dt>Tenant</dt>
-                          <dd>{selected.tenant || 'Vacant'}</dd>
-                        </div>
-                        <div>
-                          <dt>Monthly rent</dt>
-                          <dd>{usd.format(selected.rent / 100)}</dd>
-                        </div>
-                        <div>
-                          <dt>Floor</dt>
-                          <dd>{selected.floor}</dd>
-                        </div>
-                      </dl>
-                      {owner > 0 && (
-                        <PropertyForm
-                          key={JSON.stringify(selected)}
-                          owner={owner}
-                          propertyId={building.id}
-                          existing={selected}
-                        />
-                      )}
-                    </>
-                  ) : (
-                    <p>Unit not found in this property.</p>
+              <div className="directory-layout">
+                <div>
+                  <h3>Unit directory</h3>
+                  {!floors.size && (
+                    <p>
+                      {building.units.length
+                        ? 'No units match this filter.'
+                        : 'No units yet.'}
+                    </p>
                   )}
-                  <Link to={'/properties/' + building.id}>Close details</Link>
-                </section>
-              )}
+                  {[...floors].reverse().map(([floor, units]) => (
+                    <details
+                      className="floor"
+                      key={building.id + ':' + floor}
+                      open
+                    >
+                      <summary>
+                        Floor {floor} · {units.length} units
+                      </summary>
+                      <div className="units">
+                        {units.map((u) => (
+                          <Link
+                            key={u.id}
+                            className={
+                              'unit ' +
+                              (u.id === selected?.id ? 'selected' : '')
+                            }
+                            aria-current={
+                              u.id === selected?.id ? 'true' : undefined
+                            }
+                            to={
+                              '/properties/' +
+                              building.id +
+                              '/units/' +
+                              u.id +
+                              search
+                            }
+                          >
+                            <strong>Unit {u.label}</strong>
+                            <Status tenant={u.tenant} />
+                          </Link>
+                        ))}
+                      </div>
+                    </details>
+                  ))}
+                </div>
+                {unitId && (
+                  <UnitPanel
+                    onClose={() =>
+                      navigate('/properties/' + building.id + search)
+                    }
+                    unitId={unitId}
+                  >
+                    {selected ? (
+                      <>
+                        <h3>Unit {selected.label} details</h3>
+                        <dl>
+                          <div>
+                            <dt>Tenant</dt>
+                            <dd>{selected.tenant || 'Vacant'}</dd>
+                          </div>
+                          <div>
+                            <dt>Monthly rent</dt>
+                            <dd>{usd.format(selected.rent / 100)}</dd>
+                          </div>
+                          <div>
+                            <dt>Floor</dt>
+                            <dd>{selected.floor}</dd>
+                          </div>
+                        </dl>
+                        {owner > 0 && (
+                          <PropertyForm
+                            key={JSON.stringify(selected)}
+                            owner={owner}
+                            propertyId={building.id}
+                            existing={selected}
+                          />
+                        )}
+                      </>
+                    ) : (
+                      <p>Unit not found in this property.</p>
+                    )}
+                  </UnitPanel>
+                )}
+              </div>
             </>
           )}
         </div>

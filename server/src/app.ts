@@ -1,3 +1,4 @@
+import { writeUnit, today } from './leases';
 import express, {
   type Request,
   type Response,
@@ -174,6 +175,11 @@ app.get('/api/properties/:id', (req, res) => {
   }
   res.json({
     ...p,
+    leases: db
+      .prepare(
+        'SELECT l.* FROM leases l JOIN units u ON u.id=l.unit_id WHERE u.property_id=? ORDER BY l.start DESC,l.id DESC',
+      )
+      .all(p.id),
     units: db
       .prepare(
         'SELECT id,label,floor,tenant,rent FROM units WHERE property_id=? ORDER BY floor,label',
@@ -245,39 +251,13 @@ app.post(
         .json({ error: 'Check the unit number, floor and monthly rent.' });
       return;
     }
-    if (req.params.unitId) {
-      const id = Number(req.params.unitId);
-      const existing = db
-        .prepare('SELECT id FROM units WHERE id=? AND property_id=?')
-        .get(id, property.id);
-      if (!existing) {
-        res.status(404).json({ error: 'Unit not found.' });
-        return;
-      }
-      const result = db
-        .prepare(
-          'UPDATE OR IGNORE units SET label=?,floor=?,tenant=?,rent=? WHERE id=?',
-        )
-        .run(label, floor, tenant, rent, id);
-      if (!result.changes) {
-        res.status(409).json({ error: 'Unit number already in use.' });
-        return;
-      }
-      res.json({ id });
-      return;
-    }
-    const saved = db
-      .prepare(
-        'INSERT INTO units(property_id,label,floor,tenant,rent) VALUES (?,?,?,?,?) ON CONFLICT(property_id,label) DO NOTHING',
-      )
-      .run(property.id, label, floor, tenant, rent);
-    if (!saved.changes) {
-      res
-        .status(409)
-        .json({ error: 'This unit already exists in the property.' });
-      return;
-    }
-    res.status(201).json({ id: Number(saved.lastInsertRowid) });
+    const id = writeUnit(
+      Number(property.id),
+      req.params.unitId ? Number(req.params.unitId) : undefined,
+      { label, floor, tenant, rent },
+      req.body?.effectiveDate ?? today(),
+    );
+    res.status(req.params.unitId ? 200 : 201).json({ id });
   },
 );
 app.use('/api', (_req, res) => {
@@ -285,7 +265,7 @@ app.use('/api', (_req, res) => {
 });
 app.use(
   (
-    error: Error & { status?: number },
+    error: Error & { status?: number; publicMessage?: string },
     _req: Request,
     res: Response,
     _next: NextFunction,
@@ -294,7 +274,9 @@ app.use(
     if (status >= 500) console.error(error.message);
     res.status(status).json({
       error:
-        status < 500 ? 'Invalid request.' : 'Unable to complete the request.',
+        status < 500
+          ? (error.publicMessage ?? 'Invalid request.')
+          : 'Unable to complete the request.',
     });
   },
 );

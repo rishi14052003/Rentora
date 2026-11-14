@@ -283,6 +283,26 @@ function Portfolio({ owner }: { owner: number }) {
                             <dd>{selected.floor}</dd>
                           </div>
                         </dl>
+                        <h4>Lease history</h4>
+                        {building.leases.filter(
+                          (l) => l.unit_id === selected.id,
+                        ).length === 0 && <p>No lease history yet.</p>}
+                        <ul>
+                          {building.leases
+                            .filter((l) => l.unit_id === selected.id)
+                            .map((l) => (
+                              <li key={l.id}>
+                                <strong>{l.tenant}</strong>
+                                <small>
+                                  {l.imported ? 'Tracking since ' : 'Moved in '}
+                                  {l.start} ·{' '}
+                                  {l.end
+                                    ? 'Moved out ' + l.end
+                                    : 'Current lease'}
+                                </small>
+                              </li>
+                            ))}
+                        </ul>
                         {owner > 0 && (
                           <PropertyForm
                             key={JSON.stringify(selected)}

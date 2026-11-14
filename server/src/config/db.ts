@@ -71,3 +71,33 @@ try {
   db.exec('ROLLBACK');
   throw error;
 }
+
+export function transaction<T>(operation: () => T): T {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const value = operation();
+    db.exec('COMMIT');
+    return value;
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+}
+transaction(() =>
+  db.exec(`
+  CREATE TABLE IF NOT EXISTS leases (
+    id INTEGER PRIMARY KEY, unit_id INTEGER NOT NULL REFERENCES units(id),
+    tenant TEXT NOT NULL, start TEXT NOT NULL, end TEXT, imported INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS active_lease ON leases(unit_id) WHERE end IS NULL;
+  CREATE TABLE IF NOT EXISTS lease_rates (
+    lease_id INTEGER NOT NULL REFERENCES leases(id), start TEXT NOT NULL, rent INTEGER NOT NULL,
+    PRIMARY KEY(lease_id,start)
+  );
+  INSERT INTO leases(unit_id,tenant,start,imported)
+    SELECT id,tenant,date('now'),1 FROM units u WHERE tenant<>'' AND NOT EXISTS
+    (SELECT 1 FROM leases l WHERE l.unit_id=u.id);
+  INSERT INTO lease_rates SELECT l.id,l.start,u.rent FROM leases l JOIN units u ON u.id=l.unit_id
+    WHERE NOT EXISTS (SELECT 1 FROM lease_rates r WHERE r.lease_id=l.id);
+`),
+);

@@ -38,6 +38,7 @@ export default function PropertyForm({
           propertyId,
           {
             label: text('label'),
+            effectiveDate: text('effectiveDate'),
             floor: Number(text('floor')),
             tenant: text('tenant'),
             rent: Math.round(Number(text('rent')) * 100),
@@ -107,6 +108,16 @@ export default function PropertyForm({
                 min="0"
                 max="10000000"
                 step="0.01"
+              />
+            </label>
+            <label>
+              Lease or rent change effective date
+              <input
+                type="date"
+                name="effectiveDate"
+                required
+                defaultValue={new Date().toISOString().slice(0, 10)}
+                max={new Date().toISOString().slice(0, 10)}
               />
             </label>
             <label>

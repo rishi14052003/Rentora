@@ -101,3 +101,9 @@ transaction(() =>
     WHERE NOT EXISTS (SELECT 1 FROM lease_rates r WHERE r.lease_id=l.id);
 `),
 );
+
+db.exec(`CREATE TABLE IF NOT EXISTS repairs (
+  id INTEGER PRIMARY KEY, unit_id INTEGER NOT NULL REFERENCES units(id),
+  title TEXT NOT NULL, assignee TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'Reported',
+  created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, request_key TEXT NOT NULL, UNIQUE(unit_id,request_key)
+);`);

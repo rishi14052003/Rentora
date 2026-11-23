@@ -1,3 +1,4 @@
+import type { Repair } from './maintenance.api';
 import type { Lease } from './tenant.api';
 import { api } from './axios';
 export type Property = {
@@ -17,6 +18,7 @@ export type Unit = {
 export type Building = Omit<Property, 'units' | 'occupied'> & {
   units: Unit[];
   leases: Lease[];
+  repairs: Repair[];
 };
 export const properties = async () =>
   (await api.get<Property[]>('/properties')).data;

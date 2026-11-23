@@ -396,3 +396,23 @@ dialog.unit-detail {
     }
   }
 }
+
+.operations {
+  margin-block: 16px;
+  padding-block: 12px;
+  border-block: 1px solid #cad9c8;
+}
+.operations article {
+  margin-block: 12px;
+  overflow-wrap: anywhere;
+}
+.operation-summary,
+select {
+  border: 1px solid #aab9ad;
+  border-radius: 7px;
+  padding: 7px;
+}
+.repair-flag {
+  color: #914714;
+  font-weight: 650;
+}

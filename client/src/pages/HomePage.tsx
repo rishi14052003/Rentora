@@ -9,6 +9,7 @@ import { ArrowUpRight, Building2, MapPin } from 'lucide-react';
 import { useSession } from '../store/authStore';
 import { useBuilding, useProperties } from '../store/propertyStore';
 import { message } from '../api/axios';
+import { Repairs } from './Repairs';
 import PropertyForm from './PropertyForm';
 import type { Unit } from '../api/property.api';
 
@@ -253,6 +254,12 @@ function Portfolio({ owner }: { owner: number }) {
                           >
                             <strong>Unit {u.label}</strong>
                             <Status tenant={u.tenant} />
+                            {building.repairs.some(
+                              (r) =>
+                                r.unit_id === u.id && r.status !== 'Resolved',
+                            ) && (
+                              <small className="repair-flag">Repair open</small>
+                            )}
                           </Link>
                         ))}
                       </div>
@@ -283,6 +290,14 @@ function Portfolio({ owner }: { owner: number }) {
                             <dd>{selected.floor}</dd>
                           </div>
                         </dl>
+                        <Repairs
+                          key={selected.id}
+                          owner={owner}
+                          unit={selected.id}
+                          repairs={building.repairs.filter(
+                            (r) => r.unit_id === selected.id,
+                          )}
+                        />
                         <h4>Lease history</h4>
                         {building.leases.filter(
                           (l) => l.unit_id === selected.id,

@@ -175,6 +175,11 @@ app.get('/api/properties/:id', (req, res) => {
   }
   res.json({
     ...p,
+    repairs: db
+      .prepare(
+        'SELECT r.id,r.unit_id,r.title,r.assignee,r.status FROM repairs r JOIN units u ON u.id=r.unit_id WHERE u.property_id=? ORDER BY r.id DESC',
+      )
+      .all(p.id),
     leases: db
       .prepare(
         'SELECT l.* FROM leases l JOIN units u ON u.id=l.unit_id WHERE u.property_id=? ORDER BY l.start DESC,l.id DESC',
@@ -258,6 +263,68 @@ app.post(
       req.body?.effectiveDate ?? today(),
     );
     res.status(req.params.unitId ? 200 : 201).json({ id });
+  },
+);
+app.post(
+  ['/api/units/:unit/repairs', '/api/units/:unit/repairs/:repair'],
+  (req, res) => {
+    const user = current(req);
+    if (!user) {
+      res.status(401).json({ error: 'Sign in to manage repairs.' });
+      return;
+    }
+    const unit = Number(req.params.unit);
+    if (
+      !db
+        .prepare(
+          'SELECT u.id FROM units u JOIN properties p ON p.id=u.property_id WHERE u.id=? AND p.owner_id=?',
+        )
+        .get(unit, user.id)
+    ) {
+      res.status(404).json({ error: 'Unit not found.' });
+      return;
+    }
+    const assignee = str(req.body?.assignee);
+    if (assignee.length > 100) {
+      res.status(400).json({ error: 'Assignee is too long.' });
+      return;
+    }
+    if (!req.params.repair) {
+      const title = str(req.body?.title),
+        key = str(req.body?.key);
+      if (!title || title.length > 250 || !key || key.length > 80) {
+        res.status(400).json({ error: 'Enter a repair description.' });
+        return;
+      }
+      db.prepare(
+        'INSERT INTO repairs(unit_id,title,assignee,request_key) VALUES(?,?,?,?) ON CONFLICT(unit_id,request_key) DO NOTHING',
+      ).run(unit, title, assignee, key);
+      res.sendStatus(204);
+      return;
+    }
+    const id = Number(req.params.repair),
+      previous = str(req.body?.previous),
+      next = str(req.body?.status);
+    const steps = ['Reported', 'Scheduled', 'In progress', 'Resolved'];
+    const index = steps.indexOf(previous);
+    if (index < 0 || !(next === previous || next === steps[index + 1])) {
+      res
+        .status(400)
+        .json({ error: 'Choose the current or next repair stage.' });
+      return;
+    }
+    const updated = db
+      .prepare(
+        'UPDATE repairs SET status=?,assignee=? WHERE id=? AND unit_id=? AND status=?',
+      )
+      .run(next, assignee, id, unit, previous);
+    if (!updated.changes) {
+      res
+        .status(409)
+        .json({ error: 'Request changed. Refresh and try again.' });
+      return;
+    }
+    res.sendStatus(204);
   },
 );
 app.use('/api', (_req, res) => {

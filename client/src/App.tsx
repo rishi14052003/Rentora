@@ -15,6 +15,7 @@ import { Building2 } from 'lucide-react';
 import { logout } from './api/auth.api';
 import { message } from './api/axios';
 import { useSession } from './store/authStore';
+import Ledger from './pages/Ledger';
 import HomePage from './pages/HomePage';
 import Login from './pages/Login';
 import Register from './pages/Register';
@@ -47,6 +48,7 @@ function Layout() {
           </Link>
           <nav aria-label="Main">
             <Link to="/">Properties</Link>
+            <Link to="/ledger">Ledger</Link>
             {session.data ? (
               <button
                 className="quiet"
@@ -67,6 +69,7 @@ function Layout() {
       <main>
         <Routes>
           <Route path="/" element={<HomePage />} />
+          <Route path="/ledger" element={<Ledger />} />
           <Route path="/properties/:propertyId" element={<HomePage />} />
           <Route
             path="/properties/:propertyId/units/:unitId"

@@ -416,3 +416,31 @@ select {
   color: #914714;
   font-weight: 650;
 }
+
+.charge {
+  margin: 14px 0;
+}
+.charge dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 22px;
+  margin: 12px 0;
+}
+.charge dd {
+  font-weight: 650;
+}
+.charge details {
+  margin-top: 10px;
+}
+@media (max-width: 420px) {
+  nav {
+    gap: 8px;
+    font-size: 14px;
+  }
+  .brand {
+    font-size: 21px;
+  }
+  .metrics strong {
+    font-size: 23px;
+  }
+}

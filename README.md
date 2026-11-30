@@ -11,3 +11,11 @@ The API defaults to port 4000. If you set `PORT` in the server environment, set 
 ## Data and accounts
 
 SQLite stores accounts, hashed passwords, sessions, and properties in `server/data/rentora.sqlite`. Set `RENTORA_DB` to use another file. Sample tenants are fictional. New accounts start with an empty portfolio. Save the recovery code displayed at registration. Resetting a password rotates that code and invalidates existing sessions.
+
+## Lease changes, repairs and rent
+
+Use **Edit unit** to change the tenant or monthly rent. Enter the effective date of the change. Clearing the tenant closes the current lease. Older occupied units retain their tenant and are marked as tracked from the database migration date. Changes cannot precede a later recorded lease event.
+
+The unit panel lists lease history and maintenance requests. Assign a request and progress it through Reported, Scheduled, In progress and Resolved. Open repairs appear in the unit directory.
+
+The ledger prorates USD rent by calendar days at each recorded rate, including move-in day and excluding move-out day. Each lease's monthly charge is rounded once to the nearest cent. The due date is the later of the first day of the month and the lease start. An unpaid balance becomes overdue the following day (UTC). Entering a payment records a receipt; it does not transfer money. If a backdated move-out or rate adjustment reduces a previously paid charge, the excess appears as credit.

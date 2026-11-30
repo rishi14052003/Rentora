@@ -1,3 +1,4 @@
+import { ledger, recordPayment } from './ledger';
 import { writeUnit, today } from './leases';
 import express, {
   type Request,
@@ -327,6 +328,26 @@ app.post(
     res.sendStatus(204);
   },
 );
+app.get('/api/ledger', (req, res) => {
+  res.json(ledger(current(req)?.id ?? null, str(req.query.month)));
+});
+app.post('/api/ledger/:leaseId/payments', (req, res) => {
+  const user = current(req);
+  if (!user) {
+    res.status(401).json({ error: 'Sign in to record payments.' });
+    return;
+  }
+  const { month, amount, received, key } = req.body ?? {};
+  const id = recordPayment(
+    user.id,
+    Number(req.params.leaseId),
+    str(month),
+    amount,
+    str(received),
+    str(key),
+  );
+  res.json({ id });
+});
 app.use('/api', (_req, res) => {
   res.status(404).json({ error: 'Endpoint not found.' });
 });

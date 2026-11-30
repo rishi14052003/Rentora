@@ -107,3 +107,10 @@ db.exec(`CREATE TABLE IF NOT EXISTS repairs (
   title TEXT NOT NULL, assignee TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'Reported',
   created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, request_key TEXT NOT NULL, UNIQUE(unit_id,request_key)
 );`);
+
+db.exec(`CREATE TABLE IF NOT EXISTS payments(
+ id INTEGER PRIMARY KEY, lease_id INTEGER NOT NULL REFERENCES leases(id),
+ month TEXT NOT NULL, amount INTEGER NOT NULL CHECK(amount>0), received TEXT NOT NULL,
+ request_key TEXT NOT NULL, UNIQUE(lease_id,request_key)
+);
+CREATE INDEX IF NOT EXISTS payment_period ON payments(month,lease_id);`);
